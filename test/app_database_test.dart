@@ -14,12 +14,37 @@ void main() {
     await db.close();
   });
 
-  test('schemaVersion is 1 and fresh database initializes cleanly', () async {
-    expect(db.schemaVersion, 1);
+  test('schemaVersion is 2 and fresh database initializes cleanly', () async {
+    expect(db.schemaVersion, 2);
     expect(await db.getAllDiaryEntries(), isEmpty);
     expect(await db.getAllThoughtRecords(), isEmpty);
     expect(await db.getAllSafetyPlanItems(), isEmpty);
     expect(await db.getMeta('missing_key'), isNull);
+  });
+
+  test('new records auto-populate uuid and UTC updatedAt', () async {
+    await db.insertDiaryEntry(DiaryEntriesCompanion.insert(anxiety: const Value(2)));
+    await db.insertThoughtRecord(
+      ThoughtRecordsCompanion.insert(
+        triggerSituation: 'T',
+        automaticThought: 'A',
+        balancedAlternative: 'B',
+      ),
+    );
+    await db.upsertSafetyPlanItem(
+      SafetyPlanItemsCompanion.insert(category: 'contact', title: 'Friend'),
+    );
+
+    final d = (await db.getAllDiaryEntries()).single;
+    final t = (await db.getAllThoughtRecords()).single;
+    final s = (await db.getAllSafetyPlanItems()).single;
+
+    expect(d.uuid.length, greaterThanOrEqualTo(32));
+    expect(t.uuid.length, greaterThanOrEqualTo(32));
+    expect(s.uuid.length, greaterThanOrEqualTo(32));
+    expect(d.updatedAt, greaterThan(0));
+    expect(t.updatedAt, greaterThan(0));
+    expect(s.updatedAt, greaterThan(0));
   });
 
   test('AppMeta setMeta and getMeta support insert and upsert', () async {

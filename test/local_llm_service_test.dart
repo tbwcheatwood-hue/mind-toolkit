@@ -102,6 +102,8 @@ void main() {
         () async {
       final entry = DiaryEntry(
         id: 1,
+        uuid: 'test-diary-uuid-1',
+        updatedAt: 1796112000000,
         entryDate: DateTime(2026, 12, 1),
         anxiety: 5,
         anger: 2,

@@ -59,7 +59,7 @@ void main() {
     final jsonString = await BackupService(sourceDb).buildBackupJsonString();
     final decoded = jsonDecode(jsonString) as Map<String, dynamic>;
     expect(decoded['app'], 'mind_toolkit');
-    expect(decoded['schemaVersion'], 1);
+    expect(decoded['schemaVersion'], 2);
 
     final importedCount =
         await BackupService(targetDb).importFromJsonString(jsonString);

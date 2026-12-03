@@ -1,5 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../security/biometric_service.dart';
+import '../security/secret_store.dart';
 import 'app_database.dart';
+
+final secretStoreProvider = Provider<KeyValueSecretStore>(
+  (_) => FlutterSecureSecretStore(),
+);
+
+final biometricServiceProvider = Provider<BiometricService>(
+  (_) => LocalAuthBiometricService(),
+);
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();

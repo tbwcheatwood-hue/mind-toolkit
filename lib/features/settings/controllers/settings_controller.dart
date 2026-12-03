@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/backup/auto_backup_service.dart';
 import '../../../core/backup/json_export.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/llm/local_llm_service.dart';
@@ -13,6 +15,7 @@ class SettingsState {
     this.llmStatus,
     this.testingLlm = false,
     this.testingPrompt = false,
+    this.autoBackupConfig = const AutoBackupConfig(),
   });
 
   final bool busy;
@@ -23,6 +26,7 @@ class SettingsState {
   final String? llmStatus;
   final bool testingLlm;
   final bool testingPrompt;
+  final AutoBackupConfig autoBackupConfig;
 
   SettingsState copyWith({
     bool? busy,
@@ -35,6 +39,7 @@ class SettingsState {
     bool clearLlmStatus = false,
     bool? testingLlm,
     bool? testingPrompt,
+    AutoBackupConfig? autoBackupConfig,
   }) {
     return SettingsState(
       busy: busy ?? this.busy,
@@ -46,6 +51,7 @@ class SettingsState {
       llmStatus: clearLlmStatus ? null : (llmStatus ?? this.llmStatus),
       testingLlm: testingLlm ?? this.testingLlm,
       testingPrompt: testingPrompt ?? this.testingPrompt,
+      autoBackupConfig: autoBackupConfig ?? this.autoBackupConfig,
     );
   }
 }
@@ -53,6 +59,16 @@ class SettingsState {
 class SettingsController extends Notifier<SettingsState> {
   @override
   SettingsState build() => const SettingsState();
+
+  AutoBackupService _autoBackupService() => AutoBackupService(
+        db: ref.read(appDatabaseProvider),
+        secretStore: ref.read(secretStoreProvider),
+      );
+
+  Future<void> loadAutoBackupConfig() async {
+    final config = await _autoBackupService().loadConfig();
+    state = state.copyWith(autoBackupConfig: config);
+  }
 
   Future<void> probeServers(LlmProviderType currentProvider) async {
     state = state.copyWith(probing: true);
@@ -176,15 +192,35 @@ class SettingsController extends Notifier<SettingsState> {
     }
   }
 
-  Future<void> exportBackup() async {
+  Future<void> exportEncryptedBackup(String passphrase) async {
+    state = state.copyWith(busy: true, clearStatusMessage: true);
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final saved = await BackupService(db).exportEncryptedBackup(passphrase);
+      state = state.copyWith(
+        busy: false,
+        statusMessage: saved
+            ? 'Encrypted backup (.mtbackup) exported successfully.'
+            : 'Export canceled.',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        busy: false,
+        statusMessage: 'Encrypted export failed: $e',
+      );
+    }
+  }
+
+  Future<void> exportPlainJsonBackup() async {
     state = state.copyWith(busy: true, clearStatusMessage: true);
     try {
       final db = ref.read(appDatabaseProvider);
       final saved = await BackupService(db).exportToJson();
       state = state.copyWith(
         busy: false,
-        statusMessage:
-            saved ? 'Backup exported successfully.' : 'Export canceled.',
+        statusMessage: saved
+            ? 'Plain JSON backup exported (unencrypted).'
+            : 'Export canceled.',
       );
     } catch (e) {
       state = state.copyWith(
@@ -194,22 +230,91 @@ class SettingsController extends Notifier<SettingsState> {
     }
   }
 
-  Future<void> importBackup({required bool replaceExisting}) async {
+  Future<void> importBackup({
+    required bool replaceExisting,
+    required Future<String?> Function() onPassphraseNeeded,
+  }) async {
     state = state.copyWith(busy: true, clearStatusMessage: true);
     try {
       final db = ref.read(appDatabaseProvider);
-      final count = await BackupService(db)
-          .importFromJson(replaceExisting: replaceExisting);
-      state = state.copyWith(
-        busy: false,
-        statusMessage: count == null
-            ? 'Import canceled.'
-            : 'Imported $count records successfully.',
+      final summary = await BackupService(db).importBackupFile(
+        replaceExisting: replaceExisting,
+        onPassphraseNeeded: onPassphraseNeeded,
       );
+      if (summary == null) {
+        state = state.copyWith(
+          busy: false,
+          statusMessage: 'Import canceled.',
+        );
+        return;
+      }
+
+      final msg = replaceExisting
+          ? 'Replaced local database with ${summary.inserted} record(s).'
+          : 'Merge complete: ${summary.inserted} added, '
+              '${summary.updated} updated, ${summary.skipped} unchanged.';
+      state = state.copyWith(busy: false, statusMessage: msg);
     } catch (e) {
       state = state.copyWith(
         busy: false,
         statusMessage: 'Import failed: $e',
+      );
+    }
+  }
+
+  Future<void> updateAutoBackup({
+    required bool enabled,
+    required String directoryPath,
+    required int keepCount,
+    String? passphrase,
+    bool clearPassphrase = false,
+  }) async {
+    final service = _autoBackupService();
+    await service.saveConfig(
+      enabled: enabled,
+      directoryPath: directoryPath,
+      keepCount: keepCount,
+      passphrase: passphrase,
+      clearPassphrase: clearPassphrase,
+    );
+    final updated = await service.loadConfig();
+    state = state.copyWith(
+      autoBackupConfig: updated,
+      statusMessage: 'Auto-backup settings saved.',
+    );
+  }
+
+  Future<void> runAutoBackupNow() async {
+    final config = state.autoBackupConfig;
+    if (config.directoryPath.isEmpty) {
+      state = state.copyWith(
+        statusMessage: 'Choose an auto-backup folder first.',
+      );
+      return;
+    }
+
+    state = state.copyWith(busy: true, clearStatusMessage: true);
+    try {
+      final service = _autoBackupService();
+      final secret = await ref
+          .read(secretStoreProvider)
+          .read('mind_toolkit_auto_backup_passphrase')
+          .catchError((_) => null);
+      final file = await service.runAutoBackup(
+        targetDir: Directory(config.directoryPath),
+        keepCount: config.keepCount,
+        passphrase: secret,
+      );
+      final updated = await service.loadConfig();
+      state = state.copyWith(
+        busy: false,
+        autoBackupConfig: updated,
+        statusMessage: 'Auto-backup written: ${file.uri.pathSegments.last}',
+      );
+    } catch (e) {
+      state = state.copyWith(
+        busy: false,
+        statusMessage: 'Auto-backup failed: $e',
       );
     }
   }

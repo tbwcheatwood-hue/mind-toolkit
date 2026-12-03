@@ -1,5 +1,12 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+const _uuidGenerator = Uuid();
+
+String generateRecordUuid() => _uuidGenerator.v4();
+
+int currentUtcEpochMs() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
 /// Converts a Dart `List<String>` to/from a JSON string in SQLite.
 class StringListConverter extends TypeConverter<List<String>, String> {
@@ -19,6 +26,8 @@ class StringListConverter extends TypeConverter<List<String>, String> {
 /// 1. DBT 30-Second Diary Card
 class DiaryEntries extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get uuid => text().clientDefault(generateRecordUuid)();
+  IntColumn get updatedAt => integer().clientDefault(currentUtcEpochMs)();
   DateTimeColumn get entryDate => dateTime().withDefault(currentDateAndTime)();
 
   // Core emotion sliders (0 to 5 scale)
@@ -38,6 +47,8 @@ class DiaryEntries extends Table {
 /// 2. CBT 4-Step Thought Reframer
 class ThoughtRecords extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get uuid => text().clientDefault(generateRecordUuid)();
+  IntColumn get updatedAt => integer().clientDefault(currentUtcEpochMs)();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   TextColumn get triggerSituation => text()();
@@ -58,6 +69,8 @@ class ThoughtRecords extends Table {
 /// 3. Customizable SOS / Crisis Safety Plan
 class SafetyPlanItems extends Table {
   IntColumn get id => integer().autoIncrement()();
+  TextColumn get uuid => text().clientDefault(generateRecordUuid)();
+  IntColumn get updatedAt => integer().clientDefault(currentUtcEpochMs)();
 
   // Category: 'warning_sign', 'coping_strategy', 'contact', 'safe_place'
   TextColumn get category => text()();

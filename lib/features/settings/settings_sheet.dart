@@ -5,6 +5,7 @@ import '../../core/llm/local_llm_service.dart';
 import 'controllers/settings_controller.dart';
 import 'widgets/backup_section.dart';
 import 'widgets/local_llm_section.dart';
+import 'widgets/security_section.dart';
 
 Future<void> showSettingsSheet(BuildContext context, WidgetRef ref) async {
   await showModalBottomSheet<void>(
@@ -37,6 +38,9 @@ class _SettingsSheetBodyState extends ConsumerState<_SettingsSheetBody> {
   }
 
   Future<void> _initSheet() async {
+    final controller = ref.read(settingsControllerProvider.notifier);
+    await controller.loadAutoBackupConfig();
+
     final config = await ref.read(localLlmConfigProvider.future);
     if (!mounted) return;
     setState(() {
@@ -47,7 +51,6 @@ class _SettingsSheetBodyState extends ConsumerState<_SettingsSheetBody> {
       _apiKeyCtrl.text = config.apiKey;
     });
 
-    final controller = ref.read(settingsControllerProvider.notifier);
     if (config.enabled) {
       await _testConnection(saveAfter: false, silentError: true);
     }
@@ -128,6 +131,37 @@ class _SettingsSheetBodyState extends ConsumerState<_SettingsSheetBody> {
     }
   }
 
+  Future<String?> _promptImportPassphrase() async {
+    final passCtrl = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Unlock Encrypted Backup'),
+          content: TextField(
+            controller: passCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Backup Passphrase',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, passCtrl.text),
+              child: const Text('Decrypt & Import'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      passCtrl.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
@@ -141,14 +175,24 @@ class _SettingsSheetBodyState extends ConsumerState<_SettingsSheetBody> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SecuritySection(),
+            const Divider(height: 28),
             BackupSection(
               busy: state.busy,
               statusMessage: state.statusMessage,
-              onExport: controller.exportBackup,
-              onImportMerge: () =>
-                  controller.importBackup(replaceExisting: false),
-              onImportReplace: () =>
-                  controller.importBackup(replaceExisting: true),
+              autoBackupConfig: state.autoBackupConfig,
+              onExportEncrypted: controller.exportEncryptedBackup,
+              onExportPlainJson: controller.exportPlainJsonBackup,
+              onImportMerge: () => controller.importBackup(
+                replaceExisting: false,
+                onPassphraseNeeded: _promptImportPassphrase,
+              ),
+              onImportReplace: () => controller.importBackup(
+                replaceExisting: true,
+                onPassphraseNeeded: _promptImportPassphrase,
+              ),
+              onUpdateAutoBackup: controller.updateAutoBackup,
+              onRunAutoBackupNow: controller.runAutoBackupNow,
             ),
             const Divider(height: 28),
             LocalLlmSection(
