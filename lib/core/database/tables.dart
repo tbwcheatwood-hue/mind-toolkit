@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:drift/drift.dart';
 
-/// Converts a Dart List<String> to/from a JSON string in SQLite.
+/// Converts a Dart `List<String>` to/from a JSON string in SQLite.
 class StringListConverter extends TypeConverter<List<String>, String> {
   const StringListConverter();
 

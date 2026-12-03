@@ -9,9 +9,8 @@ class BackupService {
 
   final AppDatabase db;
 
-  /// Exports all SQLite tables into a single portable JSON file.
-  /// Returns true if saved, false if the user canceled.
-  Future<bool> exportToJson() async {
+  /// Serializes all SQLite tables into a single portable JSON string.
+  Future<String> buildBackupJsonString() async {
     final diary = await db.getAllDiaryEntries();
     final thoughts = await db.getAllThoughtRecords();
     final safety = await db.getAllSafetyPlanItems();
@@ -52,7 +51,13 @@ class BackupService {
           .toList(),
     };
 
-    final jsonString = const JsonEncoder.withIndent('  ').convert(payload);
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
+
+  /// Exports all SQLite tables into a single portable JSON file.
+  /// Returns true if saved, false if the user canceled.
+  Future<bool> exportToJson() async {
+    final jsonString = await buildBackupJsonString();
     final bytes = Uint8List.fromList(utf8.encode(jsonString));
     final dateTag = DateTime.now().toIso8601String().split('T').first;
 
@@ -76,28 +81,20 @@ class BackupService {
     return true;
   }
 
-  /// Imports records from a previously exported JSON backup.
-  /// Returns the total number of imported records, or null if canceled.
-  Future<int?> importFromJson({bool replaceExisting = false}) async {
-    final PlatformFile? picked = await FilePicker.pickFile(
-      dialogTitle: 'Import Mind Toolkit Backup',
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-    );
-
-    if (picked == null) return null;
-
-    final rawString = utf8.decode(await picked.readAsBytes());
-    final Map<String, dynamic> data =
-        jsonDecode(rawString) as Map<String, dynamic>;
-
-    if (data['app'] != 'mind_toolkit') {
+  /// Parses and imports records from a JSON backup string.
+  /// Returns the total number of imported records.
+  Future<int> importFromJsonString(
+    String rawString, {
+    bool replaceExisting = false,
+  }) async {
+    final decoded = jsonDecode(rawString);
+    if (decoded is! Map<String, dynamic> || decoded['app'] != 'mind_toolkit') {
       throw const FormatException('Not a valid Mind Toolkit backup file.');
     }
 
-    final diaryRaw = (data['diaryEntries'] as List<dynamic>? ?? []);
-    final thoughtsRaw = (data['thoughtRecords'] as List<dynamic>? ?? []);
-    final safetyRaw = (data['safetyPlanItems'] as List<dynamic>? ?? []);
+    final diaryRaw = (decoded['diaryEntries'] as List<dynamic>? ?? []);
+    final thoughtsRaw = (decoded['thoughtRecords'] as List<dynamic>? ?? []);
+    final safetyRaw = (decoded['safetyPlanItems'] as List<dynamic>? ?? []);
 
     final diaryCompanions = diaryRaw.map((e) {
       final m = e as Map<String, dynamic>;
@@ -153,5 +150,20 @@ class BackupService {
     return diaryCompanions.length +
         thoughtCompanions.length +
         safetyCompanions.length;
+  }
+
+  /// Imports records from a previously exported JSON backup.
+  /// Returns the total number of imported records, or null if canceled.
+  Future<int?> importFromJson({bool replaceExisting = false}) async {
+    final PlatformFile? picked = await FilePicker.pickFile(
+      dialogTitle: 'Import Mind Toolkit Backup',
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+
+    if (picked == null) return null;
+
+    final rawString = utf8.decode(await picked.readAsBytes());
+    return importFromJsonString(rawString, replaceExisting: replaceExisting);
   }
 }
