@@ -1383,6 +1383,15 @@ class $SafetyPlanItemsTable extends SafetyPlanItems
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+    'phone',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _sortOrderMeta = const VerificationMeta(
     'sortOrder',
   );
@@ -1403,6 +1412,7 @@ class $SafetyPlanItemsTable extends SafetyPlanItems
     category,
     title,
     details,
+    phone,
     sortOrder,
   ];
   @override
@@ -1454,6 +1464,12 @@ class $SafetyPlanItemsTable extends SafetyPlanItems
         details.isAcceptableOrUnknown(data['details']!, _detailsMeta),
       );
     }
+    if (data.containsKey('phone')) {
+      context.handle(
+        _phoneMeta,
+        phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
+      );
+    }
     if (data.containsKey('sort_order')) {
       context.handle(
         _sortOrderMeta,
@@ -1493,6 +1509,10 @@ class $SafetyPlanItemsTable extends SafetyPlanItems
         DriftSqlType.string,
         data['${effectivePrefix}details'],
       ),
+      phone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}phone'],
+      ),
       sortOrder: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
@@ -1513,6 +1533,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
   final String category;
   final String title;
   final String? details;
+  final String? phone;
   final int sortOrder;
   const SafetyPlanItem({
     required this.id,
@@ -1521,6 +1542,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
     required this.category,
     required this.title,
     this.details,
+    this.phone,
     required this.sortOrder,
   });
   @override
@@ -1533,6 +1555,9 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
     map['title'] = Variable<String>(title);
     if (!nullToAbsent || details != null) {
       map['details'] = Variable<String>(details);
+    }
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
     }
     map['sort_order'] = Variable<int>(sortOrder);
     return map;
@@ -1548,6 +1573,9 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
       details: details == null && nullToAbsent
           ? const Value.absent()
           : Value(details),
+      phone: phone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phone),
       sortOrder: Value(sortOrder),
     );
   }
@@ -1564,6 +1592,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
       category: serializer.fromJson<String>(json['category']),
       title: serializer.fromJson<String>(json['title']),
       details: serializer.fromJson<String?>(json['details']),
+      phone: serializer.fromJson<String?>(json['phone']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
     );
   }
@@ -1577,6 +1606,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
       'category': serializer.toJson<String>(category),
       'title': serializer.toJson<String>(title),
       'details': serializer.toJson<String?>(details),
+      'phone': serializer.toJson<String?>(phone),
       'sortOrder': serializer.toJson<int>(sortOrder),
     };
   }
@@ -1588,6 +1618,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
     String? category,
     String? title,
     Value<String?> details = const Value.absent(),
+    Value<String?> phone = const Value.absent(),
     int? sortOrder,
   }) => SafetyPlanItem(
     id: id ?? this.id,
@@ -1596,6 +1627,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
     category: category ?? this.category,
     title: title ?? this.title,
     details: details.present ? details.value : this.details,
+    phone: phone.present ? phone.value : this.phone,
     sortOrder: sortOrder ?? this.sortOrder,
   );
   SafetyPlanItem copyWithCompanion(SafetyPlanItemsCompanion data) {
@@ -1606,6 +1638,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
       category: data.category.present ? data.category.value : this.category,
       title: data.title.present ? data.title.value : this.title,
       details: data.details.present ? data.details.value : this.details,
+      phone: data.phone.present ? data.phone.value : this.phone,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
     );
   }
@@ -1619,14 +1652,23 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
           ..write('category: $category, ')
           ..write('title: $title, ')
           ..write('details: $details, ')
+          ..write('phone: $phone, ')
           ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, uuid, updatedAt, category, title, details, sortOrder);
+  int get hashCode => Object.hash(
+    id,
+    uuid,
+    updatedAt,
+    category,
+    title,
+    details,
+    phone,
+    sortOrder,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1637,6 +1679,7 @@ class SafetyPlanItem extends DataClass implements Insertable<SafetyPlanItem> {
           other.category == this.category &&
           other.title == this.title &&
           other.details == this.details &&
+          other.phone == this.phone &&
           other.sortOrder == this.sortOrder);
 }
 
@@ -1647,6 +1690,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
   final Value<String> category;
   final Value<String> title;
   final Value<String?> details;
+  final Value<String?> phone;
   final Value<int> sortOrder;
   const SafetyPlanItemsCompanion({
     this.id = const Value.absent(),
@@ -1655,6 +1699,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
     this.category = const Value.absent(),
     this.title = const Value.absent(),
     this.details = const Value.absent(),
+    this.phone = const Value.absent(),
     this.sortOrder = const Value.absent(),
   });
   SafetyPlanItemsCompanion.insert({
@@ -1664,6 +1709,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
     required String category,
     required String title,
     this.details = const Value.absent(),
+    this.phone = const Value.absent(),
     this.sortOrder = const Value.absent(),
   }) : category = Value(category),
        title = Value(title);
@@ -1674,6 +1720,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
     Expression<String>? category,
     Expression<String>? title,
     Expression<String>? details,
+    Expression<String>? phone,
     Expression<int>? sortOrder,
   }) {
     return RawValuesInsertable({
@@ -1683,6 +1730,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
       if (category != null) 'category': category,
       if (title != null) 'title': title,
       if (details != null) 'details': details,
+      if (phone != null) 'phone': phone,
       if (sortOrder != null) 'sort_order': sortOrder,
     });
   }
@@ -1694,6 +1742,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
     Value<String>? category,
     Value<String>? title,
     Value<String?>? details,
+    Value<String?>? phone,
     Value<int>? sortOrder,
   }) {
     return SafetyPlanItemsCompanion(
@@ -1703,6 +1752,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
       category: category ?? this.category,
       title: title ?? this.title,
       details: details ?? this.details,
+      phone: phone ?? this.phone,
       sortOrder: sortOrder ?? this.sortOrder,
     );
   }
@@ -1728,6 +1778,9 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
     if (details.present) {
       map['details'] = Variable<String>(details.value);
     }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
@@ -1743,6 +1796,7 @@ class SafetyPlanItemsCompanion extends UpdateCompanion<SafetyPlanItem> {
           ..write('category: $category, ')
           ..write('title: $title, ')
           ..write('details: $details, ')
+          ..write('phone: $phone, ')
           ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
@@ -5015,6 +5069,7 @@ typedef $$SafetyPlanItemsTableCreateCompanionBuilder =
       required String category,
       required String title,
       Value<String?> details,
+      Value<String?> phone,
       Value<int> sortOrder,
     });
 typedef $$SafetyPlanItemsTableUpdateCompanionBuilder =
@@ -5025,6 +5080,7 @@ typedef $$SafetyPlanItemsTableUpdateCompanionBuilder =
       Value<String> category,
       Value<String> title,
       Value<String?> details,
+      Value<String?> phone,
       Value<int> sortOrder,
     });
 
@@ -5064,6 +5120,11 @@ class $$SafetyPlanItemsTableFilterComposer
 
   ColumnFilters<String> get details => $composableBuilder(
     column: $table.details,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get phone => $composableBuilder(
+    column: $table.phone,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5112,6 +5173,11 @@ class $$SafetyPlanItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get phone => $composableBuilder(
+    column: $table.phone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
     builder: (column) => ColumnOrderings(column),
@@ -5144,6 +5210,9 @@ class $$SafetyPlanItemsTableAnnotationComposer
 
   GeneratedColumn<String> get details =>
       $composableBuilder(column: $table.details, builder: (column) => column);
+
+  GeneratedColumn<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => column);
 
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
@@ -5192,6 +5261,7 @@ class $$SafetyPlanItemsTableTableManager
                 Value<String> category = const Value.absent(),
                 Value<String> title = const Value.absent(),
                 Value<String?> details = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
               }) => SafetyPlanItemsCompanion(
                 id: id,
@@ -5200,6 +5270,7 @@ class $$SafetyPlanItemsTableTableManager
                 category: category,
                 title: title,
                 details: details,
+                phone: phone,
                 sortOrder: sortOrder,
               ),
           createCompanionCallback:
@@ -5210,6 +5281,7 @@ class $$SafetyPlanItemsTableTableManager
                 required String category,
                 required String title,
                 Value<String?> details = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
               }) => SafetyPlanItemsCompanion.insert(
                 id: id,
@@ -5218,6 +5290,7 @@ class $$SafetyPlanItemsTableTableManager
                 category: category,
                 title: title,
                 details: details,
+                phone: phone,
                 sortOrder: sortOrder,
               ),
           withReferenceMapper: (p0) => p0

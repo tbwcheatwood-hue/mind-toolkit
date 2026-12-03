@@ -27,7 +27,7 @@ class BackupService {
 
     final payload = {
       'app': 'mind_toolkit',
-      'schemaVersion': 3,
+      'schemaVersion': 4,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'diaryEntries': diary
           .map((e) => {
@@ -64,6 +64,7 @@ class BackupService {
                 'category': s.category,
                 'title': s.title,
                 'details': s.details,
+                'phone': s.phone,
                 'sortOrder': s.sortOrder,
               })
           .toList(),
@@ -259,6 +260,7 @@ class BackupService {
         category: m['category'] as String,
         title: m['title'] as String,
         details: Value(m['details'] as String?),
+        phone: Value(m['phone'] as String?),
         sortOrder: Value((m['sortOrder'] as num?)?.toInt() ?? 0),
       );
     }).toList();

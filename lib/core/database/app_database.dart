@@ -32,7 +32,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -47,6 +47,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 3) {
             await _migrateV2ToV3(m);
+          }
+          if (from < 4) {
+            await _migrateV3ToV4(m);
           }
         },
       );
@@ -141,6 +144,10 @@ class AppDatabase extends _$AppDatabase {
     await _ensureV3Indexes();
   }
 
+  Future<void> _migrateV3ToV4(Migrator m) async {
+    await m.addColumn(safetyPlanItems, safetyPlanItems.phone);
+  }
+
   // --- App Meta ---
 
   Future<String?> getMeta(String key) async {
@@ -216,6 +223,26 @@ class AppDatabase extends _$AppDatabase {
 
   Future<int> upsertSafetyPlanItem(SafetyPlanItemsCompanion item) =>
       into(safetyPlanItems).insertOnConflictUpdate(item);
+
+  Future<void> updateSafetyPlanItemById({
+    required int id,
+    required String category,
+    required String title,
+    String? details,
+    String? phone,
+    int? sortOrder,
+  }) async {
+    await (update(safetyPlanItems)..where((t) => t.id.equals(id))).write(
+      SafetyPlanItemsCompanion(
+        category: Value(category),
+        title: Value(title),
+        details: Value(details),
+        phone: Value(phone),
+        sortOrder: sortOrder != null ? Value(sortOrder) : const Value.absent(),
+        updatedAt: Value(currentUtcEpochMs()),
+      ),
+    );
+  }
 
   Future<int> deleteSafetyPlanItem(int id) =>
       (delete(safetyPlanItems)..where((t) => t.id.equals(id))).go();

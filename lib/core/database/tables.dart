@@ -76,10 +76,11 @@ class SafetyPlanItems extends Table {
   TextColumn get uuid => text().clientDefault(generateRecordUuid)();
   IntColumn get updatedAt => integer().clientDefault(currentUtcEpochMs)();
 
-  // Category: 'warning_sign', 'coping_strategy', 'contact', 'safe_place'
+  // Category: 'warning_sign', 'coping_strategy', 'distraction', 'contact', 'crisis_resource' (plus legacy 'safe_place')
   TextColumn get category => text()();
   TextColumn get title => text()();
   TextColumn get details => text().nullable()();
+  TextColumn get phone => text().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 }
 

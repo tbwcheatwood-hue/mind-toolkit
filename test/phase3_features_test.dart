@@ -159,7 +159,7 @@ void main() {
 
     final jsonString = await BackupService(db).buildBackupJsonString();
     final decoded = jsonDecode(jsonString) as Map<String, dynamic>;
-    expect(decoded['schemaVersion'], 3);
+    expect(decoded['schemaVersion'], 4);
 
     final summary = await BackupService(targetDb).mergeFromJsonString(jsonString);
     expect(summary.inserted, 5);

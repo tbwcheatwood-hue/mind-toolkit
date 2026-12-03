@@ -14,8 +14,8 @@ void main() {
     await db.close();
   });
 
-  test('schemaVersion is 3 and fresh database initializes cleanly', () async {
-    expect(db.schemaVersion, 3);
+  test('schemaVersion is 4 and fresh database initializes cleanly', () async {
+    expect(db.schemaVersion, 4);
     expect(await db.getAllDiaryEntries(), isEmpty);
     expect(await db.getAllThoughtRecords(), isEmpty);
     expect(await db.getAllSafetyPlanItems(), isEmpty);

@@ -1,13 +1,22 @@
-import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../app/theme.dart';
-import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import 'safety_plan_sheet.dart';
+import 'tipp_timer_card.dart';
 
 class TippAndCrisisTab extends ConsumerWidget {
-  const TippAndCrisisTab({super.key});
+  const TippAndCrisisTab({
+    super.key,
+    required this.onCompleteSession,
+  });
+
+  final Future<void> Function({
+    required String skillId,
+    required String skillTitle,
+    int? durationSeconds,
+  }) onCompleteSession;
 
   static const _tippCards = [
     (
@@ -37,94 +46,6 @@ class TippAndCrisisTab extends ConsumerWidget {
     }
   }
 
-  Future<void> _addSafetyItem(BuildContext context, WidgetRef ref) async {
-    final titleCtrl = TextEditingController();
-    final detailsCtrl = TextEditingController();
-    String category = 'coping_strategy';
-
-    try {
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setModalState) => AlertDialog(
-            title: const Text('Add Safety Plan Item'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'warning_sign',
-                      child: Text('Warning Sign'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'coping_strategy',
-                      child: Text('Coping Strategy'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'contact',
-                      child: Text('Trusted Contact'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'safe_place',
-                      child: Text('Safe Place'),
-                    ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setModalState(() => category = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Title (e.g., Call Alex)',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: detailsCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Details / Phone (optional)',
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
-      );
-
-      if (saved == true && titleCtrl.text.trim().isNotEmpty) {
-        await ref.read(appDatabaseProvider).upsertSafetyPlanItem(
-              SafetyPlanItemsCompanion.insert(
-                category: category,
-                title: titleCtrl.text.trim(),
-                details: Value(
-                  detailsCtrl.text.trim().isEmpty
-                      ? null
-                      : detailsCtrl.text.trim(),
-                ),
-              ),
-            );
-      }
-    } finally {
-      titleCtrl.dispose();
-      detailsCtrl.dispose();
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final safetyPlanAsync = ref.watch(allSafetyPlanItemsProvider);
@@ -132,6 +53,8 @@ class TippAndCrisisTab extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        TippTimerCard(onCompleteSession: onCompleteSession),
+        const SizedBox(height: 14),
         Card(
           color: AppColors.sosRed.withValues(alpha: 0.16),
           shape: RoundedRectangleBorder(
@@ -187,7 +110,7 @@ class TippAndCrisisTab extends ConsumerWidget {
         ),
         const SizedBox(height: 18),
         Text(
-          'DBT TIPP Skills (Fast Body Reset)',
+          'DBT TIPP Reference',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
@@ -206,60 +129,24 @@ class TippAndCrisisTab extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'My Local Safety Plan',
-              style: Theme.of(context).textTheme.titleMedium,
+        const SizedBox(height: 14),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.shield_outlined, color: AppColors.copper),
+            title: const Text('My Personal Safety Plan'),
+            subtitle: safetyPlanAsync.when(
+              loading: () => const Text('Loading safety plan...'),
+              error: (e, _) => Text('Error: $e'),
+              data: (items) => Text(
+                items.isEmpty
+                    ? 'Tap to add warning signs, coping steps, distractions, and trusted contacts.'
+                    : '${items.length} item(s) saved locally — tap to view or edit.',
+                style: const TextStyle(color: AppColors.textMuted),
+              ),
             ),
-            TextButton.icon(
-              onPressed: () => _addSafetyItem(context, ref),
-              icon: const Icon(Icons.add),
-              label: const Text('Add Item'),
-            ),
-          ],
-        ),
-        safetyPlanAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Text('Error: $e'),
-          data: (items) {
-            if (items.isEmpty) {
-              return const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text(
-                    'No personal safety plan items yet. Add trusted contacts, warning signs, or go-to coping strategies.',
-                    style: TextStyle(color: AppColors.textMuted),
-                  ),
-                ),
-              );
-            }
-            return Column(
-              children: items
-                  .map(
-                    (item) => Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        title: Text(item.title),
-                        subtitle: Text(
-                          '${item.category.replaceAll('_', ' ').toUpperCase()}'
-                          '${item.details != null ? ' • ${item.details}' : ''}',
-                          style: const TextStyle(color: AppColors.textMuted),
-                        ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 20),
-                          onPressed: () => ref
-                              .read(appDatabaseProvider)
-                              .deleteSafetyPlanItem(item.id),
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            );
-          },
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showSafetyPlanSheet(context),
+          ),
         ),
       ],
     );

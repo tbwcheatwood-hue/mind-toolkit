@@ -1,8 +1,18 @@
 import 'package:flutter/material.dart';
 import '../../../app/theme.dart';
+import '../../../core/platform/sos_feedback.dart';
 
 class GroundingTab extends StatefulWidget {
-  const GroundingTab({super.key});
+  const GroundingTab({
+    super.key,
+    required this.onCompleteSession,
+  });
+
+  final Future<void> Function({
+    required String skillId,
+    required String skillTitle,
+    int? durationSeconds,
+  }) onCompleteSession;
 
   @override
   State<GroundingTab> createState() => _GroundingTabState();
@@ -38,14 +48,70 @@ class _GroundingTabState extends State<GroundingTab> {
   ];
 
   final Set<int> _completed = {};
+  DateTime? _startedAt;
+  bool _promptedForCompletion = false;
+
+  Future<void> _onToggleStep(int index, bool checked) async {
+    triggerLightTapHaptic();
+    final wasComplete = _completed.length == _steps.length;
+
+    setState(() {
+      if (checked) {
+        _startedAt ??= DateTime.now();
+        _completed.add(index);
+      } else {
+        _completed.remove(index);
+      }
+    });
+
+    final nowComplete = _completed.length == _steps.length;
+    if (!wasComplete && nowComplete && !_promptedForCompletion) {
+      _promptedForCompletion = true;
+      final elapsed = _startedAt != null
+          ? DateTime.now().difference(_startedAt!).inSeconds
+          : null;
+      await widget.onCompleteSession(
+        skillId: 'sos-grounding-54321',
+        skillTitle: '5-4-3-2-1 Grounding',
+        durationSeconds: elapsed,
+      );
+    }
+  }
+
+  void _reset() {
+    setState(() {
+      _completed.clear();
+      _startedAt = null;
+      _promptedForCompletion = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final progress = _completed.length / _steps.length;
+    final allDone = _completed.length == _steps.length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              '5-4-3-2-1 Sensory Grounding',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            Text(
+              '${_completed.length} / ${_steps.length} grounded',
+              style: TextStyle(
+                fontSize: 12,
+                color: allDone ? AppColors.sage : AppColors.textMuted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         LinearProgressIndicator(
           value: progress,
           minHeight: 8,
@@ -62,21 +128,20 @@ class _GroundingTabState extends State<GroundingTab> {
             child: CheckboxListTile(
               value: checked,
               activeColor: AppColors.sage,
-              onChanged: (v) {
-                setState(() {
-                  if (v == true) {
-                    _completed.add(i);
-                  } else {
-                    _completed.remove(i);
-                  }
-                });
-              },
+              onChanged: (v) => _onToggleStep(i, v == true),
               secondary: CircleAvatar(
-                backgroundColor: AppColors.copper.withValues(alpha: 0.2),
-                foregroundColor: AppColors.copper,
+                backgroundColor: (checked ? AppColors.sage : AppColors.copper)
+                    .withValues(alpha: 0.2),
+                foregroundColor: checked ? AppColors.sage : AppColors.copper,
                 child: Text('${step.$1}'),
               ),
-              title: Text(step.$2),
+              title: Text(
+                step.$2,
+                style: TextStyle(
+                  decoration: checked ? TextDecoration.lineThrough : null,
+                  color: checked ? AppColors.textMuted : AppColors.textPrimary,
+                ),
+              ),
               subtitle: Text(
                 step.$3,
                 style: const TextStyle(color: AppColors.textMuted),
@@ -84,11 +149,50 @@ class _GroundingTabState extends State<GroundingTab> {
             ),
           );
         }),
+        if (allDone) ...[
+          const SizedBox(height: 6),
+          Card(
+            color: AppColors.sage.withValues(alpha: 0.14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: AppColors.sage.withValues(alpha: 0.6)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: AppColors.sage),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'All 5 senses grounded. Take a slow breath and check your distress level.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonal(
+                    onPressed: () {
+                      final elapsed = _startedAt != null
+                          ? DateTime.now().difference(_startedAt!).inSeconds
+                          : null;
+                      widget.onCompleteSession(
+                        skillId: 'sos-grounding-54321',
+                        skillTitle: '5-4-3-2-1 Grounding',
+                        durationSeconds: elapsed,
+                      );
+                    },
+                    child: const Text('Rate SUDS'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
-            onPressed: () => setState(_completed.clear),
+            onPressed: _reset,
             icon: const Icon(Icons.refresh),
             label: const Text('Reset Checklist'),
           ),
