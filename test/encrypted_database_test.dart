@@ -85,6 +85,31 @@ void main() {
         skills_used TEXT NOT NULL DEFAULT '[]',
         notes TEXT
       );
+      CREATE TABLE thought_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        trigger_situation TEXT NOT NULL,
+        automatic_thought TEXT NOT NULL,
+        distortions TEXT NOT NULL DEFAULT '[]',
+        balanced_alternative TEXT NOT NULL,
+        intensity_before INTEGER,
+        intensity_after INTEGER
+      );
+      CREATE TABLE safety_plan_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        category TEXT NOT NULL,
+        title TEXT NOT NULL,
+        details TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE app_meta (
+        key TEXT NOT NULL PRIMARY KEY,
+        value TEXT NOT NULL
+      );
     ''');
     plainDb.execute(
       "INSERT INTO diary_entries (uuid, updated_at, entry_date, anxiety, notes) "

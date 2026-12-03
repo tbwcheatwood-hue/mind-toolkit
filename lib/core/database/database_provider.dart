@@ -32,3 +32,20 @@ final allThoughtRecordsProvider = StreamProvider<List<ThoughtRecord>>((ref) {
 final allSafetyPlanItemsProvider = StreamProvider<List<SafetyPlanItem>>((ref) {
   return ref.watch(appDatabaseProvider).watchAllSafetyPlanItems();
 });
+
+final allSkillSessionLogsProvider =
+    StreamProvider<List<SkillSessionLog>>((ref) {
+  return ref.watch(appDatabaseProvider).watchAllSkillSessionLogs();
+});
+
+final allDiaryCardsProvider = StreamProvider<List<DiaryCard>>((ref) {
+  return ref.watch(appDatabaseProvider).watchAllDiaryCards();
+});
+
+final allCustomSkillsProvider = StreamProvider<List<CustomSkill>>((ref) {
+  return ref.watch(appDatabaseProvider).watchAllCustomSkills();
+});
+
+final pinnedSkillsProvider = StreamProvider<List<PinnedSkill>>((ref) {
+  return ref.watch(appDatabaseProvider).watchPinnedSkills();
+});

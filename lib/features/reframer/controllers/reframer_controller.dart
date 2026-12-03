@@ -95,8 +95,8 @@ class ReframerController extends Notifier<ReframerBrainstormState> {
     required String automaticThought,
     required List<String> distortions,
     required String balancedAlternative,
-    required int intensityBefore,
-    required int intensityAfter,
+    int? sudsBefore,
+    int? sudsAfter,
   }) async {
     await ref.read(appDatabaseProvider).insertThoughtRecord(
           ThoughtRecordsCompanion.insert(
@@ -104,8 +104,10 @@ class ReframerController extends Notifier<ReframerBrainstormState> {
             automaticThought: automaticThought,
             distortions: Value(distortions),
             balancedAlternative: balancedAlternative,
-            intensityBefore: Value(intensityBefore),
-            intensityAfter: Value(intensityAfter),
+            sudsBefore: Value(sudsBefore),
+            sudsAfter: Value(sudsAfter),
+            intensityBefore: Value(sudsBefore != null ? sudsBefore * 10 : null),
+            intensityAfter: Value(sudsAfter != null ? sudsAfter * 10 : null),
           ),
         );
     clear();

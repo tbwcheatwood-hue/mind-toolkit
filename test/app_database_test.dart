@@ -14,11 +14,15 @@ void main() {
     await db.close();
   });
 
-  test('schemaVersion is 2 and fresh database initializes cleanly', () async {
-    expect(db.schemaVersion, 2);
+  test('schemaVersion is 3 and fresh database initializes cleanly', () async {
+    expect(db.schemaVersion, 3);
     expect(await db.getAllDiaryEntries(), isEmpty);
     expect(await db.getAllThoughtRecords(), isEmpty);
     expect(await db.getAllSafetyPlanItems(), isEmpty);
+    expect(await db.getAllSkillSessionLogs(), isEmpty);
+    expect(await db.getAllDiaryCards(), isEmpty);
+    expect(await db.getAllCustomSkills(), isEmpty);
+    expect(await db.getAllPinnedSkills(), isEmpty);
     expect(await db.getMeta('missing_key'), isNull);
   });
 

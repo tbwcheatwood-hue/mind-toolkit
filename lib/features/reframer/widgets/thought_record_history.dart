@@ -14,6 +14,18 @@ class ThoughtRecordHistory extends StatelessWidget {
   final String searchQuery;
   final ValueChanged<int> onDelete;
 
+  String _formatDistressTag(ThoughtRecord r) {
+    if (r.sudsBefore != null && r.sudsAfter != null) {
+      final delta = r.sudsAfter! - r.sudsBefore!;
+      final deltaStr = delta <= 0 ? '$delta' : '+$delta';
+      return ' • SUDS ${r.sudsBefore} → ${r.sudsAfter} ($deltaStr)';
+    }
+    if (r.intensityBefore != null && r.intensityAfter != null) {
+      return ' • ${r.intensityBefore}% → ${r.intensityAfter}%';
+    }
+    return '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final filtered = records.where((r) {
@@ -40,10 +52,7 @@ class ThoughtRecordHistory extends StatelessWidget {
       children: filtered.map((r) {
         final dateStr =
             '${r.createdAt.month}/${r.createdAt.day}/${r.createdAt.year}';
-        final intensityTag =
-            (r.intensityBefore != null && r.intensityAfter != null)
-                ? ' • ${r.intensityBefore}% → ${r.intensityAfter}%'
-                : '';
+        final intensityTag = _formatDistressTag(r);
         return Card(
           margin: const EdgeInsets.only(bottom: 10),
           child: ExpansionTile(

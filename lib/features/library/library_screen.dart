@@ -1,87 +1,76 @@
-import 'dart:convert';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
+import '../../core/database/app_database.dart';
+import '../../core/database/database_provider.dart';
+import '../../core/widgets/suds_widgets.dart';
+import 'controllers/library_controller.dart';
+import 'models/skill_card.dart';
+import 'widgets/custom_skill_dialog.dart';
+import 'widgets/skill_card_tile.dart';
 
-class LibraryItem {
-  const LibraryItem({
-    required this.id,
-    required this.title,
-    required this.category,
-    required this.summary,
-    required this.steps,
-    required this.whenToUse,
-  });
+export 'models/skill_card.dart' show LibraryItem, SkillCardItem;
 
-  final String id;
-  final String title;
-  final String category;
-  final String summary;
-  final List<String> steps;
-  final String whenToUse;
-
-  factory LibraryItem.fromJson(Map<String, dynamic> json) {
-    return LibraryItem(
-      id: json['id'] as String,
-      title: json['title'] as String,
-      category: json['category'] as String,
-      summary: json['summary'] as String,
-      steps: (json['steps'] as List<dynamic>).map((e) => e.toString()).toList(),
-      whenToUse: json['whenToUse'] as String,
-    );
-  }
-}
-
-class LibraryScreen extends StatefulWidget {
+class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
   @override
-  State<LibraryScreen> createState() => _LibraryScreenState();
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
-  late final Future<List<LibraryItem>> _itemsFuture;
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _selectedCategory = 'All';
   String _query = '';
 
   static const _categories = [
     'All',
+    'Pinned',
+    'Custom',
     'DBT Distress Tolerance',
     'DBT Interpersonal',
     'CBT Core',
     'Psychoeducation',
   ];
 
-  @override
-  void initState() {
-    super.initState();
-    _itemsFuture = _loadLibrary();
-  }
+  Future<void> _logSkillPractice(SkillCardItem item) async {
+    final result = await showSudsSessionDialog(
+      context,
+      skillTitle: item.title,
+    );
+    if (result == null) return;
 
-  Future<List<LibraryItem>> _loadLibrary() async {
-    final raw = await rootBundle.loadString('assets/content/skills_library.json');
-    final decoded = jsonDecode(raw) as List<dynamic>;
-    return decoded
-        .map((e) => LibraryItem.fromJson(e as Map<String, dynamic>))
-        .toList();
+    await ref.read(appDatabaseProvider).insertSkillSessionLog(
+          SkillSessionLogsCompanion.insert(
+            skillId: item.id,
+            skillTitle: item.title,
+            source: 'library',
+            sudsBefore: Value(result.before),
+            sudsAfter: Value(result.after),
+          ),
+        );
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Logged practice for ${item.title}.')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<LibraryItem>>(
-      future: _itemsFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError) {
-          return Center(child: Text('Could not load library: ${snapshot.error}'));
-        }
+    final mergedAsync = ref.watch(mergedSkillCardsProvider);
 
-        final allItems = snapshot.data ?? [];
+    return mergedAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Could not load library: $e')),
+      data: (allItems) {
         final filtered = allItems.where((item) {
-          final matchCat =
-              _selectedCategory == 'All' || item.category == _selectedCategory;
+          final matchCat = switch (_selectedCategory) {
+            'All' => true,
+            'Pinned' => item.isPinned,
+            'Custom' => item.isCustom,
+            _ => item.category == _selectedCategory,
+          };
           final matchQuery = _query.isEmpty ||
               item.title.toLowerCase().contains(_query) ||
               item.summary.toLowerCase().contains(_query) ||
@@ -92,13 +81,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              'Skills & Info Library',
-              style: Theme.of(context).textTheme.headlineSmall,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Skills & Info Library',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                FilledButton.tonalIcon(
+                  onPressed: () => showCustomSkillDialog(
+                    context,
+                    db: ref.read(appDatabaseProvider),
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Custom Skill'),
+                ),
+              ],
             ),
             const SizedBox(height: 4),
             const Text(
-              'Offline CBT/DBT quick-reference cards and plain-English mental health overviews.',
+              'Offline CBT/DBT quick-reference cards, custom coping skills, and pinned favorites.',
               style: TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 14),
@@ -130,49 +134,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const Card(
                 child: Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('No skills matched your search.',
-                      style: TextStyle(color: AppColors.textMuted)),
+                  child: Text(
+                    'No skills matched your search.',
+                    style: TextStyle(color: AppColors.textMuted),
+                  ),
                 ),
               )
             else
               ...filtered.map(
-                (item) => Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ExpansionTile(
-                    title: Text(item.title,
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(
-                      '${item.category} • ${item.summary}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.textMuted),
-                    ),
-                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Best used when: ${item.whenToUse}',
-                        style: const TextStyle(
-                          color: AppColors.copper,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ...item.steps.map(
-                        (s) => Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('• ',
-                                  style: TextStyle(color: AppColors.sage)),
-                              Expanded(child: Text(s)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                (item) => SkillCardTile(
+                  item: item,
+                  onTogglePin: () => ref
+                      .read(appDatabaseProvider)
+                      .togglePinSkill(item.id),
+                  onLogPractice: () => _logSkillPractice(item),
+                  onEdit: item.isCustom
+                      ? () => showCustomSkillDialog(
+                            context,
+                            db: ref.read(appDatabaseProvider),
+                            existing: item,
+                          )
+                      : null,
+                  onDelete: item.isCustom && item.customDbId != null
+                      ? () => ref
+                          .read(appDatabaseProvider)
+                          .deleteCustomSkill(item.customDbId!)
+                      : null,
                 ),
               ),
           ],

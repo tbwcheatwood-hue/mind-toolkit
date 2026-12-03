@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../core/database/database_provider.dart';
 import '../../core/llm/local_llm_service.dart';
+import '../../core/widgets/suds_widgets.dart';
 import '../settings/settings_sheet.dart';
 import 'controllers/reframer_controller.dart';
 import 'widgets/distortion_picker.dart';
@@ -23,8 +24,9 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
   final _searchCtrl = TextEditingController();
 
   final Set<String> _selectedDistortions = {};
-  double _beforeDistress = 65;
-  double _afterDistress = 35;
+  bool _trackSuds = true;
+  double _sudsBefore = 6;
+  double _sudsAfter = 3;
   String _searchQuery = '';
 
   @override
@@ -72,8 +74,8 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
           automaticThought: _thoughtCtrl.text.trim(),
           distortions: _selectedDistortions.toList(),
           balancedAlternative: _reframeCtrl.text.trim(),
-          intensityBefore: _beforeDistress.round(),
-          intensityAfter: _afterDistress.round(),
+          sudsBefore: _trackSuds ? _sudsBefore.round() : null,
+          sudsAfter: _trackSuds ? _sudsAfter.round() : null,
         );
 
     if (!mounted) return;
@@ -82,8 +84,8 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
       _thoughtCtrl.clear();
       _reframeCtrl.clear();
       _selectedDistortions.clear();
-      _beforeDistress = 65;
-      _afterDistress = 35;
+      _sudsBefore = 6;
+      _sudsAfter = 3;
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -97,6 +99,8 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
     final llmConfig =
         ref.watch(localLlmConfigProvider).asData?.value ?? const LocalLlmConfig();
     final brainstormState = ref.watch(reframerControllerProvider);
+    final delta = _sudsAfter.round() - _sudsBefore.round();
+    final deltaText = delta <= 0 ? '$delta' : '+$delta';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -180,46 +184,44 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
                         'What would you tell a friend in this exact spot? What are the actual facts?',
                   ),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Distress Before: ${_beforeDistress.round()}%'),
-                          Slider(
-                            value: _beforeDistress,
-                            min: 0,
-                            max: 100,
-                            divisions: 20,
-                            activeColor: AppColors.amber,
-                            onChanged: (v) =>
-                                setState(() => _beforeDistress = v),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Distress After: ${_afterDistress.round()}%'),
-                          Slider(
-                            value: _afterDistress,
-                            min: 0,
-                            max: 100,
-                            divisions: 20,
-                            activeColor: AppColors.sage,
-                            onChanged: (v) =>
-                                setState(() => _afterDistress = v),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Track Distress (SUDS 0–10)',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    _trackSuds
+                        ? 'SUDS ${_sudsBefore.round()} → ${_sudsAfter.round()} ($deltaText)'
+                        : 'Skipped (optional)',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                  value: _trackSuds,
+                  activeThumbColor: AppColors.copper,
+                  onChanged: (v) => setState(() => _trackSuds = v),
                 ),
+                if (_trackSuds) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SudsSliderRow(
+                          label: 'SUDS Before',
+                          value: _sudsBefore,
+                          onChanged: (v) => setState(() => _sudsBefore = v),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SudsSliderRow(
+                          label: 'SUDS After',
+                          value: _sudsAfter,
+                          onChanged: (v) => setState(() => _sudsAfter = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
