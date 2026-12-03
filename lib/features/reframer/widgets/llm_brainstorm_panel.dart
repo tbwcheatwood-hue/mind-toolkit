@@ -10,6 +10,7 @@ class LlmBrainstormPanel extends StatelessWidget {
     required this.llmConfig,
     required this.brainstormState,
     required this.onBrainstorm,
+    required this.onCancelBrainstorm,
     required this.onOpenSettings,
     required this.onDismiss,
     required this.onCopySuggestion,
@@ -18,6 +19,7 @@ class LlmBrainstormPanel extends StatelessWidget {
   final LocalLlmConfig llmConfig;
   final ReframerBrainstormState brainstormState;
   final VoidCallback onBrainstorm;
+  final VoidCallback onCancelBrainstorm;
   final VoidCallback onOpenSettings;
   final VoidCallback onDismiss;
   final ValueChanged<String> onCopySuggestion;
@@ -55,21 +57,22 @@ class LlmBrainstormPanel extends StatelessWidget {
                         color: AppColors.textMuted,
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: brainstormState.brainstorming ? null : onBrainstorm,
-                      icon: brainstormState.brainstorming
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.auto_awesome, size: 16),
-                      label: Text(
-                        brainstormState.brainstorming
-                            ? 'Thinking...'
-                            : 'Brainstorm',
+                    if (brainstormState.brainstorming)
+                      TextButton.icon(
+                        onPressed: onCancelBrainstorm,
+                        icon: const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        label: const Text('Cancel'),
+                      )
+                    else
+                      TextButton.icon(
+                        onPressed: onBrainstorm,
+                        icon: const Icon(Icons.auto_awesome, size: 16),
+                        label: const Text('Brainstorm'),
                       ),
-                    ),
                   ],
                 ),
               )
@@ -128,9 +131,11 @@ class LlmBrainstormPanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Local LLM Brainstorm (Edit to make it yours — not therapy):',
-                  style: TextStyle(
+                Text(
+                  brainstormState.brainstorming
+                      ? 'Streaming from ${llmConfig.provider.label}...'
+                      : 'Local LLM Brainstorm (Edit to make it yours — not therapy):',
+                  style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.lavender,
                     fontWeight: FontWeight.w600,
@@ -138,22 +143,24 @@ class LlmBrainstormPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(brainstormState.suggestion!),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: onDismiss,
-                      child: const Text('Dismiss'),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      onPressed: () =>
-                          onCopySuggestion(brainstormState.suggestion!),
-                      child: const Text('Copy to Field'),
-                    ),
-                  ],
-                ),
+                if (!brainstormState.brainstorming) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: onDismiss,
+                        child: const Text('Dismiss'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: () =>
+                            onCopySuggestion(brainstormState.suggestion!),
+                        child: const Text('Copy to Field'),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/database/database_provider.dart';
 import '../features/diary/diary_screen.dart';
+import '../features/insights/insights_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/reframer/reframer_screen.dart';
 import '../features/settings/settings_sheet.dart';
@@ -39,6 +40,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/library',
                 builder: (context, state) => const LibraryScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/insights',
+                builder: (context, state) => const InsightsScreen(),
               ),
             ],
           ),
@@ -159,6 +168,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                   selectedIcon: Icon(Icons.menu_book),
                   label: Text('Library'),
                 ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.insights_outlined),
+                  selectedIcon: Icon(Icons.insights),
+                  label: Text('Insights'),
+                ),
               ],
             ),
             const VerticalDivider(width: 1),
@@ -210,6 +224,11 @@ class _AppShellState extends ConsumerState<AppShell> {
             icon: Icon(Icons.menu_book_outlined),
             selectedIcon: Icon(Icons.menu_book),
             label: 'Library',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.insights_outlined),
+            selectedIcon: Icon(Icons.insights),
+            label: 'Insights',
           ),
         ],
       ),

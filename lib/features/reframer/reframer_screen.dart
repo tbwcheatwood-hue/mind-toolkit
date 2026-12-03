@@ -38,6 +38,48 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
     super.dispose();
   }
 
+  Future<void> _suggestDistortionsWithLlm(LocalLlmConfig config) async {
+    if (_triggerCtrl.text.trim().isEmpty || _thoughtCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter a Trigger and Automatic Thought first to suggest distortions.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final suggested = await ref
+        .read(reframerControllerProvider.notifier)
+        .suggestDistortions(
+          config: config,
+          triggerSituation: _triggerCtrl.text.trim(),
+          automaticThought: _thoughtCtrl.text.trim(),
+        );
+    if (!mounted || suggested == null) return;
+
+    if (suggested.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No specific distortions suggested — pick any that fit.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _selectedDistortions.addAll(suggested);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Suggested: ${suggested.join(', ')}. Review and confirm chips.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _brainstormWithLocalLlm(LocalLlmConfig config) async {
     if (_triggerCtrl.text.trim().isEmpty || _thoughtCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -150,6 +192,14 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
                 const SizedBox(height: 14),
                 DistortionPicker(
                   selectedDistortions: _selectedDistortions,
+                  llmEnabled: llmConfig.enabled,
+                  suggesting: brainstormState.suggestingDistortions,
+                  distortionError: brainstormState.distortionError,
+                  onSuggestDistortions: () =>
+                      _suggestDistortionsWithLlm(llmConfig),
+                  onCancelSuggest: () => ref
+                      .read(reframerControllerProvider.notifier)
+                      .cancelDistortionSuggestion(),
                   onToggle: (key, selected) {
                     setState(() {
                       if (selected) {
@@ -165,6 +215,9 @@ class _ReframerScreenState extends ConsumerState<ReframerScreen> {
                   llmConfig: llmConfig,
                   brainstormState: brainstormState,
                   onBrainstorm: () => _brainstormWithLocalLlm(llmConfig),
+                  onCancelBrainstorm: () => ref
+                      .read(reframerControllerProvider.notifier)
+                      .cancelBrainstorm(),
                   onOpenSettings: () => showSettingsSheet(context, ref),
                   onDismiss: () => ref
                       .read(reframerControllerProvider.notifier)

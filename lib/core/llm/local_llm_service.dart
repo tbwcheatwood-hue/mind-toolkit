@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -177,6 +178,37 @@ class CrisisKeywordDetectedException implements Exception {
   const CrisisKeywordDetectedException();
 }
 
+class LlmCancelledException implements Exception {
+  const LlmCancelledException();
+}
+
+class LlmCancellationToken {
+  bool _isCancelled = false;
+  final List<void Function()> _listeners = [];
+
+  bool get isCancelled => _isCancelled;
+
+  void addListener(void Function() listener) {
+    if (_isCancelled) {
+      listener();
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  void cancel() {
+    if (_isCancelled) return;
+    _isCancelled = true;
+    final copy = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final cb in copy) {
+      try {
+        cb();
+      } catch (_) {}
+    }
+  }
+}
+
 class LocalLlmService {
   const LocalLlmService();
 
@@ -194,6 +226,13 @@ class LocalLlmService {
     r'<(think|thought)>[\s\S]*$',
     caseSensitive: false,
   );
+
+  /// Enforces the pre-request crisis-keyword safety guard before any network I/O.
+  static void assertNoCrisisKeywords(String text) {
+    if (text.isNotEmpty && _crisisPattern.hasMatch(text)) {
+      throw const CrisisKeywordDetectedException();
+    }
+  }
 
   /// Normalizes a server URL to an OpenAI-compatible `/v1` base URL.
   static String normalizeBaseUrl(String raw, LlmProviderType provider) {
@@ -238,6 +277,89 @@ class LocalLlmService {
         .replaceAll(_closedThinkPattern, '')
         .replaceAll(_unclosedThinkPattern, '')
         .trim();
+  }
+
+  /// Parses structured JSON distortion suggestions with malformed-JSON fallback.
+  static List<String> parseDistortionSuggestions(
+    String raw,
+    List<String> allowedDistortions,
+  ) {
+    var cleaned = sanitizeResponse(raw);
+    final fenceMatch = RegExp(
+      r'```(?:json)?\s*([\s\S]*?)```',
+      caseSensitive: false,
+    ).firstMatch(cleaned);
+    if (fenceMatch != null) {
+      cleaned = fenceMatch.group(1)?.trim() ?? cleaned;
+    }
+
+    final canonicalByLower = <String, String>{
+      for (final d in allowedDistortions) d.toLowerCase(): d,
+    };
+    final matched = <String>[];
+
+    void addMatch(String candidate) {
+      final lower = candidate.trim().toLowerCase();
+      if (lower.isEmpty) return;
+      final exact = canonicalByLower[lower];
+      if (exact != null && !matched.contains(exact)) {
+        matched.add(exact);
+        return;
+      }
+      for (final entry in canonicalByLower.entries) {
+        if ((lower.contains(entry.key) || entry.key.contains(lower)) &&
+            !matched.contains(entry.value)) {
+          matched.add(entry.value);
+          return;
+        }
+      }
+    }
+
+    dynamic tryDecodeJson(String source) {
+      try {
+        return jsonDecode(source);
+      } catch (_) {
+        final objMatch = RegExp(r'\{[\s\S]*\}').firstMatch(source);
+        if (objMatch != null) {
+          try {
+            return jsonDecode(objMatch.group(0)!);
+          } catch (_) {}
+        }
+        final arrMatch = RegExp(r'\[[\s\S]*\]').firstMatch(source);
+        if (arrMatch != null) {
+          try {
+            return jsonDecode(arrMatch.group(0)!);
+          } catch (_) {}
+        }
+        return null;
+      }
+    }
+
+    final decoded = tryDecodeJson(cleaned);
+    if (decoded is Map<String, dynamic>) {
+      final rawList = decoded['distortions'] ?? decoded['tags'] ?? decoded['items'];
+      if (rawList is List) {
+        for (final item in rawList) {
+          addMatch(item.toString());
+        }
+      }
+    } else if (decoded is List) {
+      for (final item in decoded) {
+        addMatch(item.toString());
+      }
+    }
+
+    // Fallback: scan plain/malformed text for canonical distortion names.
+    if (matched.isEmpty) {
+      final lowerText = cleaned.toLowerCase();
+      for (final d in allowedDistortions) {
+        if (lowerText.contains(d.toLowerCase()) && !matched.contains(d)) {
+          matched.add(d);
+        }
+      }
+    }
+
+    return matched.take(4).toList();
   }
 
   Future<Map<String, dynamic>> _getJson(
@@ -347,8 +469,7 @@ class LocalLlmService {
     final models = <LocalLlmModel>[];
     for (final rawItem in (tagsJson['models'] as List<dynamic>? ?? [])) {
       final item = rawItem as Map<String, dynamic>;
-      final id =
-          (item['name'] ?? item['model'])?.toString() ?? '';
+      final id = (item['name'] ?? item['model'])?.toString() ?? '';
       if (id.isEmpty) continue;
       final details = item['details'] as Map<String, dynamic>? ?? {};
       final paramSize = details['parameter_size']?.toString() ?? '';
@@ -356,8 +477,7 @@ class LocalLlmService {
       final family = details['family']?.toString().toLowerCase() ?? '';
       final parts = [paramSize, quant].where((p) => p.isNotEmpty).toList();
       final lowerId = id.toLowerCase();
-      final isEmbedding =
-          lowerId.contains('embed') || family.contains('bert');
+      final isEmbedding = lowerId.contains('embed') || family.contains('bert');
       models.add(
         LocalLlmModel(
           id: id,
@@ -397,9 +517,8 @@ class LocalLlmService {
     return _sortAndFilterModels(models);
   }
 
-  /// Fetches available models with provider-specific metadata (LM Studio
-  /// `/api/v0/models` or Ollama `/api/tags` + `/api/ps`), falling back to the
-  /// OpenAI-compatible `GET /v1/models` endpoint.
+  /// Fetches available models with provider-specific metadata, falling back
+  /// to the OpenAI-compatible `GET /v1/models` endpoint.
   Future<List<LocalLlmModel>> fetchModelsDetailed(
     LocalLlmConfig config, {
     Duration timeout = const Duration(seconds: 4),
@@ -407,15 +526,11 @@ class LocalLlmService {
     if (config.provider == LlmProviderType.lmStudio) {
       try {
         return await _fetchLmStudioModels(config, timeout: timeout);
-      } catch (_) {
-        // Fall back to OpenAI-compatible /v1/models.
-      }
+      } catch (_) {}
     } else if (config.provider == LlmProviderType.ollama) {
       try {
         return await _fetchOllamaModels(config, timeout: timeout);
-      } catch (_) {
-        // Fall back to OpenAI-compatible /v1/models.
-      }
+      } catch (_) {}
     }
     return _fetchOpenAiModels(config, timeout: timeout);
   }
@@ -466,11 +581,21 @@ class LocalLlmService {
     required List<Map<String, String>> messages,
     double temperature = 0.5,
     int maxTokens = 1024,
+    bool stream = false,
+    void Function(String visibleText)? onPartial,
+    LlmCancellationToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled == true) {
+      throw const LlmCancelledException();
+    }
+
     final normalizedBaseUrl = normalizeBaseUrl(config.baseUrl, config.provider);
     var modelName = config.model.trim();
     if (modelName.isEmpty) {
       final discovered = await fetchModelsDetailed(config);
+      if (cancelToken?.isCancelled == true) {
+        throw const LlmCancelledException();
+      }
       if (discovered.isEmpty) {
         throw FormatException(
           'No model selected and no models were returned by ${config.provider.label}.',
@@ -483,14 +608,20 @@ class LocalLlmService {
       'model': modelName,
       'temperature': temperature,
       'max_tokens': maxTokens,
+      'stream': stream,
       'messages': messages,
     };
 
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    cancelToken?.addListener(() => client.close(force: true));
+
     try {
       final uri = Uri.parse('$normalizedBaseUrl/chat/completions');
       final req = await client.postUrl(uri);
       req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      if (stream) {
+        req.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+      }
       if (config.apiKey.isNotEmpty) {
         req.headers
             .set(HttpHeaders.authorizationHeader, 'Bearer ${config.apiKey}');
@@ -498,9 +629,84 @@ class LocalLlmService {
       req.add(utf8.encode(jsonEncode(payload)));
 
       final res = await req.close().timeout(const Duration(seconds: 90));
-      final body = await res.transform(utf8.decoder).join();
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw HttpException('HTTP ${res.statusCode}: $body');
+        final errBody = await res.transform(utf8.decoder).join();
+        throw HttpException('HTTP ${res.statusCode}: $errBody');
+      }
+
+      final contentType =
+          res.headers.value(HttpHeaders.contentTypeHeader)?.toLowerCase() ?? '';
+      final isSse = stream && contentType.contains('text/event-stream');
+
+      if (isSse) {
+        final rawBuffer = StringBuffer();
+        var hasReasoning = false;
+        var lastEmitted = '';
+
+        await for (final line
+            in utf8.decoder.bind(res).transform(const LineSplitter())) {
+          if (cancelToken?.isCancelled == true) {
+            throw const LlmCancelledException();
+          }
+          final trimmedLine = line.trim();
+          if (trimmedLine.isEmpty || trimmedLine.startsWith(':')) continue;
+          if (!trimmedLine.startsWith('data:')) continue;
+
+          final dataPart = trimmedLine.substring(5).trim();
+          if (dataPart == '[DONE]') break;
+
+          dynamic parsed;
+          try {
+            parsed = jsonDecode(dataPart);
+          } catch (_) {
+            continue;
+          }
+          if (parsed is! Map<String, dynamic>) continue;
+          final choices = parsed['choices'] as List<dynamic>? ?? [];
+          if (choices.isEmpty) continue;
+          final firstChoice = choices.first as Map<String, dynamic>;
+          final delta = (firstChoice['delta'] as Map<String, dynamic>?) ??
+              (firstChoice['message'] as Map<String, dynamic>?);
+          if (delta == null) continue;
+
+          final token = delta['content']?.toString() ?? '';
+          if (token.isNotEmpty) {
+            rawBuffer.write(token);
+            final visible = sanitizeResponse(rawBuffer.toString());
+            if (visible.isNotEmpty && visible != lastEmitted) {
+              lastEmitted = visible;
+              onPartial?.call(visible);
+            }
+          }
+          final reasoningDelta =
+              (delta['reasoning_content'] ?? delta['reasoning'])?.toString() ??
+                  '';
+          if (reasoningDelta.isNotEmpty) {
+            hasReasoning = true;
+          }
+        }
+
+        if (cancelToken?.isCancelled == true) {
+          throw const LlmCancelledException();
+        }
+
+        final rawTotal = rawBuffer.toString();
+        final cleaned = sanitizeResponse(rawTotal);
+        if (cleaned.isNotEmpty) {
+          return cleaned;
+        }
+        if (hasReasoning || rawTotal.isNotEmpty) {
+          throw const FormatException(
+            'Model spent its output on internal reasoning tokens without a final answer. '
+            'Try again or choose a faster/non-reasoning model.',
+          );
+        }
+        throw const FormatException('Local model returned an empty response.');
+      }
+
+      final body = await res.transform(utf8.decoder).join();
+      if (cancelToken?.isCancelled == true) {
+        throw const LlmCancelledException();
       }
 
       final decoded = jsonDecode(body) as Map<String, dynamic>;
@@ -513,6 +719,7 @@ class LocalLlmService {
       final rawContent = msg?['content']?.toString() ?? '';
       final cleaned = sanitizeResponse(rawContent);
       if (cleaned.isNotEmpty) {
+        onPartial?.call(cleaned);
         return cleaned;
       }
 
@@ -527,6 +734,11 @@ class LocalLlmService {
         );
       }
       throw const FormatException('Local model returned an empty response.');
+    } catch (e) {
+      if (cancelToken?.isCancelled == true || e is LlmCancelledException) {
+        throw const LlmCancelledException();
+      }
+      rethrow;
     } finally {
       client.close(force: true);
     }
@@ -547,19 +759,16 @@ class LocalLlmService {
     );
   }
 
-  /// Sends the trigger, automatic thought, and selected distortions to the
-  /// local OpenAI-compatible `/chat/completions` endpoint to brainstorm balanced
-  /// CBT alternatives.
+  /// Brainstorms balanced CBT alternatives (supports SSE token streaming & cancellation).
   Future<String> brainstormReframe({
     required LocalLlmConfig config,
     required String triggerSituation,
     required String automaticThought,
     required List<String> distortions,
+    void Function(String visibleText)? onPartial,
+    LlmCancellationToken? cancelToken,
   }) async {
-    final combined = '$triggerSituation $automaticThought';
-    if (_crisisPattern.hasMatch(combined)) {
-      throw const CrisisKeywordDetectedException();
-    }
+    assertNoCrisisKeywords('$triggerSituation $automaticThought');
 
     final distortionText =
         distortions.isEmpty ? 'None selected' : distortions.join(', ');
@@ -568,6 +777,9 @@ class LocalLlmService {
       config: config,
       temperature: 0.5,
       maxTokens: 1024,
+      stream: onPartial != null,
+      onPartial: onPartial,
+      cancelToken: cancelToken,
       messages: [
         {
           'role': 'system',
@@ -591,8 +803,44 @@ class LocalLlmService {
     );
   }
 
-  /// Summarizes recent Diary Card emotion trends and suggests 1-2 DBT/CBT
-  /// skills. Checks all notes for crisis keywords before sending.
+  /// Suggests matching cognitive distortion names as structured JSON with
+  /// malformed-JSON fallback. Runs crisis-keyword guard first.
+  Future<List<String>> suggestDistortions({
+    required LocalLlmConfig config,
+    required String triggerSituation,
+    required String automaticThought,
+    required List<String> allowedDistortions,
+    LlmCancellationToken? cancelToken,
+  }) async {
+    assertNoCrisisKeywords('$triggerSituation $automaticThought');
+
+    final raw = await _chatComplete(
+      config: config,
+      temperature: 0.2,
+      maxTokens: 256,
+      cancelToken: cancelToken,
+      messages: [
+        {
+          'role': 'system',
+          'content':
+              'You are a local CBT educational helper (not therapy). '
+              'Pick 1 to 3 cognitive distortions from ONLY this exact list: '
+              '${allowedDistortions.join(', ')}. '
+              'Respond strictly with valid JSON: {"distortions": ["..."]}.',
+        },
+        {
+          'role': 'user',
+          'content':
+              'Trigger: $triggerSituation\n'
+              'Automatic Thought: $automaticThought',
+        },
+      ],
+    );
+
+    return parseDistortionSuggestions(raw, allowedDistortions);
+  }
+
+  /// Summarizes recent Diary Check-In trends and suggests 1-2 DBT/CBT skills.
   Future<String> summarizeDiaryTrends({
     required LocalLlmConfig config,
     required List<DiaryEntry> entries,
@@ -602,18 +850,16 @@ class LocalLlmService {
     }
 
     for (final entry in entries) {
-      final notes = entry.notes ?? '';
-      if (notes.isNotEmpty && _crisisPattern.hasMatch(notes)) {
-        throw const CrisisKeywordDetectedException();
-      }
+      assertNoCrisisKeywords(entry.notes ?? '');
     }
 
     final lines = entries.take(14).map((e) {
       final date =
           '${e.entryDate.year}-${e.entryDate.month.toString().padLeft(2, '0')}-${e.entryDate.day.toString().padLeft(2, '0')}';
       final skills = e.skillsUsed.isEmpty ? 'none' : e.skillsUsed.join(', ');
-      final notePart =
-          (e.notes != null && e.notes!.trim().isNotEmpty) ? ' | note: ${e.notes!.trim()}' : '';
+      final notePart = (e.notes != null && e.notes!.trim().isNotEmpty)
+          ? ' | note: ${e.notes!.trim()}'
+          : '';
       return '- $date: Anx ${e.anxiety}/5, Ang ${e.anger}/5, Sad ${e.sadness}/5, Calm ${e.calm}/5 | skills: $skills$notePart';
     }).join('\n');
 
@@ -635,6 +881,109 @@ class LocalLlmService {
           'content':
               'Recent Diary Card entries (0 = none, 5 = intense):\n$lines\n\n'
               'Summarize my pattern and suggest 1-2 helpful skills.',
+        },
+      ],
+    );
+  }
+
+  /// Generates a 7-day local pattern summary across Diary Check-Ins, DBT Diary
+  /// Cards, Thought Records, and Skill Session SUDS logs. Enforces crisis guard
+  /// across every text field before sending any request.
+  Future<String> summarizeWeeklyPatterns({
+    required LocalLlmConfig config,
+    required List<DiaryEntry> diaryEntries,
+    required List<DiaryCard> diaryCards,
+    required List<ThoughtRecord> thoughtRecords,
+    required List<SkillSessionLog> skillLogs,
+    void Function(String visibleText)? onPartial,
+    LlmCancellationToken? cancelToken,
+  }) async {
+    for (final e in diaryEntries) {
+      assertNoCrisisKeywords(e.notes ?? '');
+    }
+    for (final c in diaryCards) {
+      assertNoCrisisKeywords(c.notes ?? '');
+    }
+    for (final t in thoughtRecords) {
+      assertNoCrisisKeywords(
+        '${t.triggerSituation} ${t.automaticThought} ${t.balancedAlternative}',
+      );
+    }
+    for (final l in skillLogs) {
+      assertNoCrisisKeywords(l.notes ?? '');
+    }
+
+    if (diaryEntries.isEmpty &&
+        diaryCards.isEmpty &&
+        thoughtRecords.isEmpty &&
+        skillLogs.isEmpty) {
+      throw const FormatException(
+        'Log at least one entry in the past 7 days first.',
+      );
+    }
+
+    final buf = StringBuffer();
+    if (diaryCards.isNotEmpty) {
+      buf.writeln('DBT Diary Cards (${diaryCards.length}):');
+      for (final c in diaryCards.take(7)) {
+        buf.writeln(
+          '- ${c.cardDate}: sleep ${c.sleepHours.toStringAsFixed(1)}h, '
+          'Anx ${c.anxiety}, Ang ${c.anger}, Sad ${c.sadness}, Shame ${c.shame}, Joy ${c.joy}, '
+          'skills: ${c.skillsPracticed.isEmpty ? 'none' : c.skillsPracticed.join(', ')}',
+        );
+      }
+    }
+    if (diaryEntries.isNotEmpty) {
+      buf.writeln('Quick Check-Ins (${diaryEntries.length}):');
+      for (final e in diaryEntries.take(10)) {
+        buf.writeln(
+          '- Anx ${e.anxiety}/5, Ang ${e.anger}/5, Sad ${e.sadness}/5, Calm ${e.calm}/5'
+          '${e.skillsUsed.isNotEmpty ? ' | ${e.skillsUsed.join(', ')}' : ''}',
+        );
+      }
+    }
+    if (thoughtRecords.isNotEmpty) {
+      buf.writeln('Thought Records (${thoughtRecords.length}):');
+      for (final t in thoughtRecords.take(8)) {
+        final suds = (t.sudsBefore != null && t.sudsAfter != null)
+            ? ' [SUDS ${t.sudsBefore}->${t.sudsAfter}]'
+            : '';
+        buf.writeln(
+          '- Trigger: ${t.triggerSituation} | Traps: ${t.distortions.join(', ')}$suds',
+        );
+      }
+    }
+    if (skillLogs.isNotEmpty) {
+      buf.writeln('Skill Sessions (${skillLogs.length}):');
+      for (final l in skillLogs.take(10)) {
+        final suds = (l.sudsBefore != null && l.sudsAfter != null)
+            ? ' (SUDS ${l.sudsBefore}->${l.sudsAfter})'
+            : '';
+        buf.writeln('- ${l.skillTitle} [${l.source}]$suds');
+      }
+    }
+
+    return _chatComplete(
+      config: config,
+      temperature: 0.4,
+      maxTokens: 1024,
+      stream: onPartial != null,
+      onPartial: onPartial,
+      cancelToken: cancelToken,
+      messages: [
+        {
+          'role': 'system',
+          'content':
+              'You are a concise, local-only CBT/DBT skills reflection helper. '
+              'You are NOT a therapist and must never diagnose or give medical advice. '
+              'In under 180 words using plain-text bullets, highlight: '
+              '1) Key triggers or sleep/mood patterns from the last 7 days, '
+              '2) Recurring cognitive distortions, and '
+              '3) Which coping skills reduced SUDS distress most effectively.',
+        },
+        {
+          'role': 'user',
+          'content': '7-Day Local Activity:\n${buf.toString()}',
         },
       ],
     );

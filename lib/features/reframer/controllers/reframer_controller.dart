@@ -29,11 +29,15 @@ class ReframerBrainstormState {
     this.brainstorming = false,
     this.suggestion,
     this.error,
+    this.suggestingDistortions = false,
+    this.distortionError,
   });
 
   final bool brainstorming;
   final String? suggestion;
   final String? error;
+  final bool suggestingDistortions;
+  final String? distortionError;
 
   ReframerBrainstormState copyWith({
     bool? brainstorming,
@@ -41,18 +45,35 @@ class ReframerBrainstormState {
     bool clearSuggestion = false,
     String? error,
     bool clearError = false,
+    bool? suggestingDistortions,
+    String? distortionError,
+    bool clearDistortionError = false,
   }) {
     return ReframerBrainstormState(
       brainstorming: brainstorming ?? this.brainstorming,
       suggestion: clearSuggestion ? null : (suggestion ?? this.suggestion),
       error: clearError ? null : (error ?? this.error),
+      suggestingDistortions:
+          suggestingDistortions ?? this.suggestingDistortions,
+      distortionError: clearDistortionError
+          ? null
+          : (distortionError ?? this.distortionError),
     );
   }
 }
 
 class ReframerController extends Notifier<ReframerBrainstormState> {
+  LlmCancellationToken? _brainstormToken;
+  LlmCancellationToken? _distortionToken;
+
   @override
-  ReframerBrainstormState build() => const ReframerBrainstormState();
+  ReframerBrainstormState build() {
+    ref.onDispose(() {
+      _brainstormToken?.cancel();
+      _distortionToken?.cancel();
+    });
+    return const ReframerBrainstormState();
+  }
 
   Future<void> brainstorm({
     required LocalLlmConfig config,
@@ -60,6 +81,10 @@ class ReframerController extends Notifier<ReframerBrainstormState> {
     required String automaticThought,
     required List<String> distortions,
   }) async {
+    _brainstormToken?.cancel();
+    final token = LlmCancellationToken();
+    _brainstormToken = token;
+
     state = state.copyWith(
       brainstorming: true,
       clearSuggestion: true,
@@ -72,8 +97,18 @@ class ReframerController extends Notifier<ReframerBrainstormState> {
             triggerSituation: triggerSituation,
             automaticThought: automaticThought,
             distortions: distortions,
+            cancelToken: token,
+            onPartial: (partial) {
+              if (!token.isCancelled) {
+                state = state.copyWith(suggestion: partial);
+              }
+            },
           );
-      state = state.copyWith(brainstorming: false, suggestion: result);
+      if (!token.isCancelled) {
+        state = state.copyWith(brainstorming: false, suggestion: result);
+      }
+    } on LlmCancelledException {
+      state = state.copyWith(brainstorming: false);
     } on CrisisKeywordDetectedException {
       state = state.copyWith(
         brainstorming: false,
@@ -87,7 +122,73 @@ class ReframerController extends Notifier<ReframerBrainstormState> {
         error:
             'Could not reach local LLM (${config.baseUrl}). Check that your server is running. ($e)',
       );
+    } finally {
+      if (identical(_brainstormToken, token)) {
+        _brainstormToken = null;
+      }
     }
+  }
+
+  void cancelBrainstorm() {
+    _brainstormToken?.cancel();
+    _brainstormToken = null;
+    state = state.copyWith(brainstorming: false);
+  }
+
+  Future<List<String>?> suggestDistortions({
+    required LocalLlmConfig config,
+    required String triggerSituation,
+    required String automaticThought,
+  }) async {
+    _distortionToken?.cancel();
+    final token = LlmCancellationToken();
+    _distortionToken = token;
+
+    state = state.copyWith(
+      suggestingDistortions: true,
+      clearDistortionError: true,
+    );
+
+    try {
+      final suggestions =
+          await ref.read(localLlmServiceProvider).suggestDistortions(
+                config: config,
+                triggerSituation: triggerSituation,
+                automaticThought: automaticThought,
+                allowedDistortions: cognitiveDistortions.keys.toList(),
+                cancelToken: token,
+              );
+      state = state.copyWith(suggestingDistortions: false);
+      return suggestions;
+    } on LlmCancelledException {
+      state = state.copyWith(suggestingDistortions: false);
+      return null;
+    } on CrisisKeywordDetectedException {
+      state = state.copyWith(
+        suggestingDistortions: false,
+        distortionError:
+            'It sounds like you might be going through a crisis. '
+            'The local AI distortion tagger is paused—please use SOS / 988 support instead.',
+      );
+      return null;
+    } catch (e) {
+      state = state.copyWith(
+        suggestingDistortions: false,
+        distortionError:
+            'Could not reach local LLM (${config.baseUrl}). Check that your server is running. ($e)',
+      );
+      return null;
+    } finally {
+      if (identical(_distortionToken, token)) {
+        _distortionToken = null;
+      }
+    }
+  }
+
+  void cancelDistortionSuggestion() {
+    _distortionToken?.cancel();
+    _distortionToken = null;
+    state = state.copyWith(suggestingDistortions: false);
   }
 
   Future<void> saveRecord({
@@ -118,6 +219,8 @@ class ReframerController extends Notifier<ReframerBrainstormState> {
   }
 
   void clear() {
+    _brainstormToken?.cancel();
+    _distortionToken?.cancel();
     state = const ReframerBrainstormState();
   }
 }
