@@ -1,0 +1,135 @@
+[
+  {
+    "id": "dbt-tipp",
+    "title": "TIPP (Body-First Distress Reset)",
+    "category": "DBT Distress Tolerance",
+    "summary": "Quickly lowers acute physiological arousal when emotions feel overwhelming.",
+    "whenToUse": "Panic spikes, intense anger, or feeling too flooded to think clearly.",
+    "steps": [
+      "Temperature: Splash cold water on your face or hold an ice pack over your eyes/cheeks for 30 seconds.",
+      "Intense Exercise: Do 60 seconds of fast movement (jumping jacks, stairs, brisk walk) to burn off adrenaline.",
+      "Paced Breathing: Inhale for 4 seconds, exhale slowly for 6 to 8 seconds.",
+      "Paired Muscle Relaxation: Tense a muscle group for 5 seconds on the inhale, then drop all tension on the exhale."
+    ]
+  },
+  {
+    "id": "dbt-accepts",
+    "title": "ACCEPTS (Healthy Short-Term Distraction)",
+    "category": "DBT Distress Tolerance",
+    "summary": "Temporarily shifts attention away from emotional pain until the wave crests.",
+    "whenToUse": "You cannot solve the problem right this second and rumination is making it worse.",
+    "steps": [
+      "Activities: Do something absorbing that requires focus (cook, fix something, play a game).",
+      "Contributing: Do a small helpful act for someone else or a pet.",
+      "Comparisons: Remember a harder moment you already survived.",
+      "Emotions: Trigger a different mood with music, comedy, or a favorite show.",
+      "Pushing Away: Mentally place the problem in a locked box for 1 hour.",
+      "Thoughts: Fill working memory with a puzzle, counting backwards by 7s, or reading.",
+      "Sensations: Hold ice, take a hot shower, or eat something sour/spicy."
+    ]
+  },
+  {
+    "id": "dbt-radical-acceptance",
+    "title": "Radical Acceptance",
+    "category": "DBT Distress Tolerance",
+    "summary": "Acknowledging reality as it is right now without approving of it or giving up.",
+    "whenToUse": "Fighting an unchangeable fact is turning pain into prolonged suffering.",
+    "steps": [
+      "Notice where you are questioning or fighting reality ('This shouldn't be happening').",
+      "Remind yourself that the present moment is the result of a chain of prior causes.",
+      "Relax your body\u2014unclench your jaw, drop your shoulders, and open your palms (Half-Smile / Willing Hands).",
+      "Ask: 'Given that this is true right now, what is the next effective step I can take?'"
+    ]
+  },
+  {
+    "id": "dbt-dear-man",
+    "title": "DEAR MAN (Clear Boundaries & Requests)",
+    "category": "DBT Interpersonal",
+    "summary": "A structured script for asking for what you need or saying no without blowing up.",
+    "whenToUse": "High-stakes conversations, setting boundaries, or resolving conflict.",
+    "steps": [
+      "Describe: State the observable facts without judgment.",
+      "Express: Share how you feel using 'I' statements.",
+      "Assert: Ask clearly for what you want or say no directly.",
+      "Reinforce: Explain the positive outcome if they agree.",
+      "Mindful: Stay on topic like a broken record; ignore distractions.",
+      "Appear Confident: Steady voice, eye contact, relaxed posture.",
+      "Negotiate: Be willing to offer an alternative or ask 'What works for you?'"
+    ]
+  },
+  {
+    "id": "dbt-opposite-action",
+    "title": "Opposite Action",
+    "category": "DBT Interpersonal",
+    "summary": "Act opposite to an emotion's urge when the emotion doesn't fit the facts or isn't effective.",
+    "whenToUse": "Anxiety tells you to avoid a safe task, or sadness tells you to isolate completely.",
+    "steps": [
+      "Identify the emotion and its action urge (e.g., Sadness -> withdraw; Anger -> attack).",
+      "Check if acting on the urge actually helps your long-term goals.",
+      "If not, do the exact opposite all the way (e.g., reach out to one person, approach the avoided task gently, or step back and speak softly)."
+    ]
+  },
+  {
+    "id": "cbt-behavioral-activation",
+    "title": "Behavioral Activation",
+    "category": "CBT Core",
+    "summary": "Action comes before motivation\u2014small, scheduled activities rebuild energy and mood.",
+    "whenToUse": "Low mood, inertia, or waiting to 'feel like doing it' before starting.",
+    "steps": [
+      "Pick one tiny task (5\u201310 minutes) that gives either a sense of mastery or mild enjoyment.",
+      "Commit to starting for just 5 minutes\u2014give yourself permission to stop after 5.",
+      "Rate your mood before and right after finishing to gather real evidence for your brain."
+    ]
+  },
+  {
+    "id": "cbt-fact-check",
+    "title": "CBT Thought Challenging Questions",
+    "category": "CBT Core",
+    "summary": "Five grounded questions to test whether an automatic thought is accurate.",
+    "whenToUse": "Spiraling, self-criticism, or catastrophizing.",
+    "steps": [
+      "What hard evidence supports this thought, and what evidence contradicts it?",
+      "Am I confusing a feeling or a possibility with a guaranteed fact?",
+      "What is the most realistic outcome\u2014not the best, not the worst?",
+      "If a close friend told me this exact thought, what would I say to them?",
+      "Will this matter in 6 months? If so, what is one concrete step I can take today?"
+    ]
+  },
+  {
+    "id": "edu-anxiety",
+    "title": "Understanding Anxiety & Panic",
+    "category": "Psychoeducation",
+    "summary": "Plain-English overview of how the brain's threat alarm works (educational, non-diagnostic).",
+    "whenToUse": "Learning why physical symptoms happen during stress or worry.",
+    "steps": [
+      "Anxiety is your nervous system's built-in alarm firing to protect you from perceived danger\u2014even when the threat is uncertain or non-physical.",
+      "Common physical signs include a racing heart, shallow breathing, muscle tension, restlessness, and stomach tightness.",
+      "Avoidance brings short-term relief but teaches the brain that the situation was truly dangerous, keeping the loop alive.",
+      "Helpful skills: Paced breathing, 5-4-3-2-1 grounding, and gradual exposure paired with CBT thought reframing."
+    ]
+  },
+  {
+    "id": "edu-low-mood",
+    "title": "Understanding Low Mood & Depression",
+    "category": "Psychoeducation",
+    "summary": "Plain-English overview of persistent low mood and energy shifts (educational, non-diagnostic).",
+    "whenToUse": "Understanding why motivation drops and how small routines help.",
+    "steps": [
+      "Persistent low mood affects energy, sleep, appetite, concentration, and interest in things that normally feel rewarding.",
+      "Low mood often creates a downward spiral: less energy -> less activity -> fewer positive experiences -> lower mood.",
+      "Helpful skills: Behavioral Activation (tiny scheduled steps), 30-second Diary Cards to spot patterns, and reaching out to a healthcare professional if low mood persists."
+    ]
+  },
+  {
+    "id": "edu-stress-burnout",
+    "title": "Understanding Stress & Burnout",
+    "category": "Psychoeducation",
+    "summary": "Plain-English overview of chronic overload and nervous system fatigue.",
+    "whenToUse": "Feeling constantly drained, irritable, or detached from daily tasks.",
+    "steps": [
+      "Short-term stress mobilizes focus; chronic stress without recovery keeps cortisol elevated and exhausts cognitive bandwidth.",
+      "Early warning signs include poor sleep, cynicism, brain fog, and snapping over minor friction.",
+      "Helpful skills: Clear boundaries (DEAR MAN), scheduled micro-breaks, and tracking daily calm vs. stress on your Diary Card."
+    ]
+  }
+]
